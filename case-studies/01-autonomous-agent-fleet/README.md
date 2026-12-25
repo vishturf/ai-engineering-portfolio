@@ -1,30 +1,35 @@
-# Autonomous Agent Fleet: Orchestrated Engineering Workflows
+# Autonomous Agent Fleet: Orchestrated and Self-Improving Engineering Workflows
 
 ## 1. Overview
 
 An agent-driven engineering automation system that discovers work in Azure DevOps, evaluates candidate work items, and coordinates specialized AI skills to execute engineering tasks and produce reviewable artifacts.
 
-The system uses a central orchestrating skill to control workflow progression. Specialized down-action skills perform bounded, task-specific operations and exchange structured JSON payloads.
+The system combines two connected loops:
 
-The design combines LLM-based decision-making with centrally controlled execution sequences and explicit skill boundaries.
+1. **Engineering execution:** A central orchestrator coordinates task-specific skills through structured handoffs to complete engineering work.
+2. **Continuous improvement:** A weekly feedback skill analyzes execution sessions and pull requests, learns from review feedback and code changes, and autonomously updates skill instructions through pull requests.
+
+The result is a controlled, self-improving skill system. Human approval remains the final boundary before skill changes are integrated.
 
 ## 2. Problem
 
 Engineering tasks often require multiple dependent activities, specialized capabilities, and verification steps.
 
 A single general-purpose agent performing every action creates challenges around:
+
 - Separation of responsibilities.
 - Predictability of execution.
 - Context transfer between activities.
 - Traceability of generated artifacts.
 - Verification of intermediate results.
 - Failure containment.
+- Incorporating engineering feedback into future executions.
 
-The architecture addresses these concerns through centralized orchestration and specialized execution skills.
+The architecture addresses these concerns through centralized orchestration, specialized execution skills, explicit communication contracts, and a feedback-driven improvement mechanism.
 
 ## 3. Architecture
 
-### High-level workflow
+### Engineering execution loop
 
 1. A scheduled execution initiates the workflow multiple times per day.
 2. The system retrieves relevant work-item context from Azure DevOps.
@@ -34,25 +39,22 @@ The architecture addresses these concerns through centralized orchestration and 
 6. The skill executes its restricted set of actions and produces output artifacts.
 7. A structured JSON payload is handed to the next skill.
 8. The orchestrator continues through its predefined sequence.
-9. The workflow updates the pull request with detailed verification results and execution outcomes.
+9. Engineering artifacts and detailed verification results are reflected in the associated pull request.
+10. Skill-led PR review takes place, with human approval required before integration.
 
-### Architecture principles
+### Weekly continuous-improvement loop
 
-**Centralized orchestration**
+1. A separate feedback skill runs once per week.
+2. It scans relevant execution sessions and pull requests.
+3. It examines review comments and changes made to agent-generated code.
+4. It analyzes these differences to identify opportunities to improve future skill behavior.
+5. It autonomously modifies the relevant repository-based skill files.
+6. It creates pull requests containing the proposed skill improvements.
+7. PR review is also skill-led.
+8. A human approves the changes before they are integrated.
+9. Approved changes become part of the version-controlled skill repository and inform subsequent executions.
 
-The main orchestrator owns the predefined skill sequences and determines which down-action skill should execute next, considering the available context and development stage.
-
-**Bounded skill execution**
-
-Each down-action skill is restricted to a defined set of task-specific actions. Skills do not independently take ownership of the entire engineering workflow.
-
-**Explicit contracts**
-
-Skills exchange information through JSON payloads rather than relying exclusively on implicit conversational context.
-
-**Artifact-oriented execution**
-
-Skills produce engineering artifacts that can be referenced by subsequent skills and reviewed through pull requests.
+These loops are connected: the execution loop produces work and review evidence; the feedback loop uses that evidence to improve the skills used in future execution.
 
 ## 4. Azure DevOps integration
 
@@ -74,6 +76,7 @@ The LLM evaluates this information to identify candidate work and inform workflo
 The central orchestrating skill acts as the workflow controller.
 
 It:
+
 - Interprets the current work-item context.
 - Considers the current development stage.
 - Selects the next appropriate down-action skill.
@@ -83,7 +86,7 @@ It:
 
 Down-action skills have narrowly scoped responsibilities and execute only their assigned category of operations.
 
-This separation distinguishes workflow-level decisions from task-level execution.
+This separation distinguishes workflow-level decisions from task-level execution. The architecture is skill-based orchestration; it does not assume that every skill is independently hosted as a separate agent.
 
 ## 6. Inter-skill communication
 
@@ -104,27 +107,26 @@ Confirmed payload information includes:
 
 The payload acts as a handshake between skills.
 
-The receiving skill uses the supplied information as context for its own execution.
-
-This creates explicit handoff boundaries and improves traceability across a multi-stage workflow.
+The receiving skill uses the supplied information as context for its own execution. Artifact references are passed through file paths rather than assuming that entire artifacts are embedded in the payload.
 
 ## 7. State management
 
 Workflow state is maintained across three layers:
 
 1. **Execution context:** State available within the current run.
-2. **Repository files:** Persisted execution information and generated artifacts.
+2. **Repository files:** Persisted execution information, skill definitions, and generated artifacts.
 3. **Azure DevOps:** Work-item state and workflow visibility.
 
-These layers provide multiple sources of execution context and traceability.
+Repository-based skill files are version-controlled. Git history provides traceability of changes to the instructions that govern future executions.
 
 Restart and resume behavior has not yet been established as a guaranteed capability.
 
 ## 8. Failure handling
 
-The current failure policy is fail-fast.
+The current execution failure policy is fail-fast.
 
 When a down-action skill reports an error:
+
 - The workflow stops.
 - Subsequent skills are not invoked.
 - Execution failure information is reported.
@@ -135,18 +137,47 @@ Automatic retries and recovery behavior are not claimed as implemented capabilit
 
 ## 9. Pull requests and verification
 
-The workflow produces engineering artifacts and updates the associated pull request.
+The engineering workflow produces artifacts and updates the associated pull request.
 
 The resulting PR includes:
+
 - Detailed verification information.
 - Execution results.
 - References to generated or modified output artifacts.
 
-The PR provides a reviewable record of the automated engineering work.
+PR review is skill-led, with human approval required before integration.
 
-## 10. Engineering considerations
+This creates a reviewable record of automated engineering work while preserving a human-controlled integration boundary.
 
-The architecture establishes several important reliability boundaries.
+## 10. Continuous improvement through feedback
+
+The weekly feedback skill creates a second automation loop focused on improving the system itself.
+
+Rather than producing only recommendations or a feedback report, it makes changes directly to the repository-based skill files.
+
+Its input includes evidence from execution sessions and pull requests, particularly:
+
+- Review comments.
+- Changes made on top of agent-generated code.
+- Differences between generated output and the resulting reviewed implementation.
+
+It uses this evidence to modify the instructions that guide future skill executions.
+
+The improvement workflow is itself delivered through pull requests. Skill-led review evaluates the proposed changes, while a human retains approval authority before integration.
+
+This design provides:
+
+- A recurring mechanism for learning from engineering feedback.
+- Direct updates to the skills rather than a separate advisory report.
+- Version history for skill changes through Git.
+- Reviewable changes before they affect subsequent executions.
+- A human-controlled integration boundary.
+
+**Important distinction:** Version history establishes traceability, but does not by itself prove that a change improved execution quality. Regression evaluation and measurable improvement criteria are separate reliability concerns.
+
+## 11. Engineering considerations
+
+The architecture establishes several reliability boundaries.
 
 Further engineering considerations include:
 
@@ -158,10 +189,12 @@ Further engineering considerations include:
 - Controlling permissions for individual skills.
 - Establishing restart and resume semantics.
 - Maintaining observability across the complete workflow.
+- Evaluating whether feedback-driven skill changes improve subsequent execution.
+- Preventing regressions introduced by automatically modified skill instructions.
 
 These are design considerations and should not be interpreted as implemented capabilities without supporting evidence.
 
-## 11. Technology and execution environment
+## 12. Technology and execution environment
 
 - Azure DevOps
 - GitHub repositories and pull requests
@@ -169,12 +202,15 @@ These are design considerations and should not be interpreted as implemented cap
 - Specialized AI engineering skills
 - LLM-based orchestration
 - JSON-based inter-skill communication
-- Repository-based artifact management
+- Repository-based skill and artifact management
+- Git version history
 
-## 12. Summary
+## 13. Summary
 
-The system demonstrates a structured approach to agentic engineering automation.
+The system demonstrates two connected forms of agentic engineering automation.
 
-Rather than relying on an unrestricted general-purpose agent, it combines centralized workflow control, task-restricted skills, explicit JSON handoffs, persisted execution context, and reviewable engineering artifacts.
+The execution loop uses centralized orchestration, task-restricted skills, explicit JSON handoffs, and reviewable engineering artifacts to carry out work.
 
-The result is a multi-stage agent workflow designed around separation of responsibilities, traceability, and failure containment.
+The continuous-improvement loop analyzes execution sessions and PR feedback, modifies skill instructions, and submits those changes through skill-reviewed pull requests with human approval.
+
+Together, these mechanisms form a controlled, feedback-driven skill system: it does not just automate engineering tasks; it uses evidence from its own engineering work to evolve the instructions governing future execution.
